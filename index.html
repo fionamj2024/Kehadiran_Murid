@@ -2,27 +2,39 @@
 <html lang="ms">
 <head>
   <meta charset="UTF-8">
-  <title>Semakan Kehadiran Murid</title>
+  <title>Dashboard Kehadiran Murid</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
   <style>
     body {
       font-family: Arial;
-      background: #f4f6f9;
+      background: #eef2f7;
       padding: 20px;
     }
 
-    .box {
-      max-width: 900px;
+    .container {
+      max-width: 1100px;
       margin: auto;
+    }
+
+    .card {
       background: white;
       padding: 20px;
-      border-radius: 10px;
+      border-radius: 12px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+      margin-bottom: 20px;
+    }
+
+    h2 {
+      text-align: center;
     }
 
     input, button {
       padding: 10px;
       width: 100%;
       margin-top: 10px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
     }
 
     button {
@@ -30,12 +42,13 @@
       color: white;
       border: none;
       cursor: pointer;
+      font-weight: bold;
     }
 
     table {
       width: 100%;
-      margin-top: 20px;
       border-collapse: collapse;
+      margin-top: 20px;
       display: none;
     }
 
@@ -49,32 +62,44 @@
       background: #007bff;
       color: white;
     }
+
+    canvas {
+      margin-top: 20px;
+    }
   </style>
 </head>
 
 <body>
 
-<div class="box">
-  <h2>Semakan Kehadiran Murid</h2>
+<div class="container">
 
-  <input type="text" id="ic" placeholder="Masukkan No IC">
-  <button onclick="cari()">Cari</button>
+  <div class="card">
+    <h2>Dashboard Kehadiran Murid</h2>
+    <input type="text" id="nama" placeholder="Masukkan Nama Murid">
+    <button onclick="cari()">Cari</button>
+  </div>
 
-  <table id="table">
-    <thead>
-      <tr>
-        <th>Nama</th>
-        <th>Kelas</th>
-        <th>Subjek</th>
-        <th>Tarikh</th>
-      </tr>
-    </thead>
-    <tbody></tbody>
-  </table>
+  <div class="card">
+    <table id="table">
+      <thead>
+        <tr>
+          <th>Nama</th>
+          <th>Kelas</th>
+          <th>Subjek</th>
+          <th>Tarikh</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <canvas id="chart"></canvas>
+  </div>
+
 </div>
 
 <script>
-// LINK CSV (WAJIB PUBLIC)
 const sheet1 = "https://docs.google.com/spreadsheets/d/1rcGFbEa-4ZicZH6mBuRwzufXex_udmj73nTIUq_EnAs/export?format=csv";
 const sheet2 = "https://docs.google.com/spreadsheets/d/1RKRgoAHHoLTfP8_4UfTWoYLF5iSa4BH5/export?format=csv";
 
@@ -84,49 +109,65 @@ async function getData(url) {
   return text.split("\n").map(row => row.split(","));
 }
 
+let chart;
+
 async function cari() {
-  const ic = document.getElementById("ic").value.trim();
+  const namaInput = document.getElementById("nama").value.trim().toLowerCase();
   const tbody = document.querySelector("tbody");
   tbody.innerHTML = "";
 
-  if (!ic) {
-    alert("Sila masukkan IC");
+  if (!namaInput) {
+    alert("Sila masukkan nama murid");
     return;
   }
 
-  try {
-    const data1 = await getData(sheet1);
-    const data2 = await getData(sheet2);
+  const data1 = await getData(sheet1);
+  const data2 = await getData(sheet2);
 
-    let gabung = [...data1.slice(1), ...data2.slice(1)];
+  let gabung = [...data1.slice(1), ...data2.slice(1)];
 
-    // Struktur: IC | Nama | Kelas | Subjek | Tarikh
-    let hasil = gabung.filter(r => r[0] === ic);
+  let hasil = gabung.filter(r => r[1] && r[1].toLowerCase().includes(namaInput));
 
-    // Susun ikut subjek
-    hasil.sort((a, b) => a[3].localeCompare(b[3]));
+  hasil.sort((a, b) => a[3].localeCompare(b[3]));
 
-    if (hasil.length === 0) {
-      alert("Tiada rekod dijumpai");
-      return;
-    }
-
-    hasil.forEach(r => {
-      let row = `<tr>
-        <td>${r[1]}</td>
-        <td>${r[2]}</td>
-        <td>${r[3]}</td>
-        <td>${r[4]}</td>
-      </tr>`;
-      tbody.innerHTML += row;
-    });
-
-    document.getElementById("table").style.display = "table";
-
-  } catch (err) {
-    alert("Ralat ambil data. Pastikan Google Sheet PUBLIC.");
-    console.error(err);
+  if (hasil.length === 0) {
+    alert("Tiada rekod dijumpai");
+    return;
   }
+
+  let kiraSubjek = {};
+
+  hasil.forEach(r => {
+    let row = `<tr>
+      <td>${r[1]}</td>
+      <td>${r[2]}</td>
+      <td>${r[3]}</td>
+      <td>${r[4]}</td>
+    </tr>`;
+    tbody.innerHTML += row;
+
+    kiraSubjek[r[3]] = (kiraSubjek[r[3]] || 0) + 1;
+  });
+
+  document.getElementById("table").style.display = "table";
+
+  // Chart
+  const labels = Object.keys(kiraSubjek);
+  const data = Object.values(kiraSubjek);
+
+  if (chart) chart.destroy();
+
+  const ctx = document.getElementById("chart");
+  chart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: labels,
+      datasets: [{
+        label: 'Kehadiran Mengikut Subjek',
+        data: data
+      }]
+    }
+  });
 }
 </script>
 
